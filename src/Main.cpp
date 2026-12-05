@@ -1,3 +1,4 @@
+#define NOMINMAX
 #include <cmath>
 #include <algorithm>
 #include <RED4ext/RED4ext.hpp>
@@ -91,10 +92,11 @@ void ProjectAndScale(RED4ext::IScriptable* aContext, RED4ext::CStackFrame* aFram
     }
 
     float zf = (p[17] < 1.0f) ? 1.0f : p[17];
-    float effDist = std::max(p[16] / zf, 3.0f);
-    float minS = std::min(p[18], p[19]);
-    float maxS = std::max(p[18], p[19]);
-    float distScale = std::clamp(10.0f / effDist, minS, maxS);
+    float effDist = (p[16] / zf > 3.0f) ? (p[16] / zf) : 3.0f;
+    float minS = (p[18] < p[19]) ? p[18] : p[19];
+    float maxS = (p[18] > p[19]) ? p[18] : p[19];
+    float rawScale = 10.0f / effDist;
+    float distScale = (rawScale < minS) ? minS : ((rawScale > maxS) ? maxS : rawScale);
 
     float scaledW = p[20] * distScale;
     float scaledH = p[21] * distScale;
@@ -131,7 +133,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
     {
     case RED4ext::v1::EMainReason::Load:
     {
-        aSdk->rtti->AddRegisterCallback(aHandle, nullptr, &RegisterFunctions, false);
+        aSdk->scripts->Add(aHandle, nullptr, &RegisterFunctions);
         break;
     }
     case RED4ext::v1::EMainReason::Unload:

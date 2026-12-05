@@ -133,7 +133,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4e
     {
     case RED4ext::v1::EMainReason::Load:
     {
-        RED4ext::CRTTISystem::Get()->AddPostRegisterCallback(&RegisterFunctions);
+        RED4ext::CRTTISystem::Get()->AddRegisterCallback(&RegisterFunctions);
         break;
     }
     case RED4ext::v1::EMainReason::Unload:

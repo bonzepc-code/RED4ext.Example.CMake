@@ -3,7 +3,7 @@ module TaggedEnemyHPBars
 import Codeware.*
 
 native func TEHP_ComputeEffectiveFov(baseFovDeg: Float, zoomFactor: Float) -> Float
-native func TEHP_ProjectAndScale(params: array<Float>) -> array<Float>
+native func TEHP_ComputeDistScale(distToPlayer: Float, zoomFactor: Float, minScale: Float, maxScale: Float) -> Float
 
 public enum TaggedHPDisplayMode {
   All = 0,
@@ -75,6 +75,133 @@ protected cb func OnDetach() -> Bool {
   }
   return wrappedMethod();
 }
+public class TaggedHPSettings extends ScriptableSystem {
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Enable Mod")
+  @runtimeProperty("ModSettings.description", "Displays HP bars above all tagged enemies or the currently targeted tagged enemy.")
+  public let modEnabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Display Mode")
+  @runtimeProperty("ModSettings.description", "All Tagged: Show all tagged enemies / Target Only: Show only currently targeted enemy")
+  @runtimeProperty("ModSettings.displayValues", "\"All Tagged\", \"Target Only\"")
+  public let displayMode: TaggedHPDisplayMode = TaggedHPDisplayMode.All;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "General")
+  @runtimeProperty("ModSettings.displayName", "Max Display Distance (m)")
+  @runtimeProperty("ModSettings.description", "Maximum distance from player to show HP bars")
+  @runtimeProperty("ModSettings.step", "5.0")
+  @runtimeProperty("ModSettings.min", "10.0")
+  @runtimeProperty("ModSettings.max", "200.0")
+  public let maxDistance: Float = 80.0;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Keybind")
+  @runtimeProperty("ModSettings.displayName", "Toggle Display Mode Key")
+  @runtimeProperty("ModSettings.description", "Click and press any key or controller button to bind (IK_None = disabled)")
+  public let toggleKey: EInputKey = EInputKey.IK_None;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "HP Bar Color (RGB)")
+  @runtimeProperty("ModSettings.displayName", "Red")
+  @runtimeProperty("ModSettings.description", "Allows you to change the color of the HP bar.")
+  @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "1.0")
+  public let colorR: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "HP Bar Color (RGB)")
+  @runtimeProperty("ModSettings.displayName", "Green")
+  @runtimeProperty("ModSettings.description", "Allows you to change the color of the HP bar.")
+  @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "1.0")
+  public let colorG: Float = 0.75;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "HP Bar Color (RGB)")
+  @runtimeProperty("ModSettings.displayName", "Blue")
+  @runtimeProperty("ModSettings.description", "Allows you to change the color of the HP bar.")
+  @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "1.0")
+  public let colorB: Float = 0.0;
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Appearance")
+  @runtimeProperty("ModSettings.displayName", "Bar Base Width")
+  @runtimeProperty("ModSettings.description", "Allows you to change the size of the HP bar.")
+  @runtimeProperty("ModSettings.step", "5.0")
+  @runtimeProperty("ModSettings.min", "20.0")
+  @runtimeProperty("ModSettings.max", "100.0")
+  public let barBaseWidth: Float = 70.0;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Appearance")
+  @runtimeProperty("ModSettings.displayName", "Bar Base Height")
+  @runtimeProperty("ModSettings.description", "Allows you to change the size of the HP bar.")
+  @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.min", "3.0")
+  @runtimeProperty("ModSettings.max", "20.0")
+  public let barBaseHeight: Float = 10.0;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Appearance")
+  @runtimeProperty("ModSettings.displayName", "Max Scale (Close)")
+  @runtimeProperty("ModSettings.description", "Sets the maximum size limit to which the HP bar expands when approaching an enemy.")
+  @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.min", "0.5")
+  @runtimeProperty("ModSettings.max", "3.0")
+  public let maxScale: Float = 1.65;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Appearance")
+  @runtimeProperty("ModSettings.displayName", "Min Scale (Far)")
+  @runtimeProperty("ModSettings.description", "Sets the minimum size limit to which the HP bar shrinks when moving away from an enemy.")
+  @runtimeProperty("ModSettings.step", "0.05")
+  @runtimeProperty("ModSettings.min", "0.1")
+  @runtimeProperty("ModSettings.max", "1.0")
+  public let minScale: Float = 0.65;
+
+  @runtimeProperty("ModSettings.mod", "Tagged Enemy HP Bars")
+  @runtimeProperty("ModSettings.category", "Appearance")
+  @runtimeProperty("ModSettings.displayName", "Vertical Screen Offset (px)")
+  @runtimeProperty("ModSettings.description", "Allows you to specify the vertical position of the HP bar.")
+  @runtimeProperty("ModSettings.step", "1.0")
+  @runtimeProperty("ModSettings.min", "0.0")
+  @runtimeProperty("ModSettings.max", "150.0")
+  public let screenOffsetY: Float = 18.0;
+
+  public func GetModeSwitchMessage(mode: TaggedHPDisplayMode) -> String {
+    if Equals(mode, TaggedHPDisplayMode.All) {
+      return "Tagged HP Mode: All Tagged";
+    }
+    return "Tagged HP Mode: Target Only";
+  }
+
+  private func OnAttach() -> Void {
+    ModSettings.RegisterListenerToClass(this);
+  }
+
+  private func OnDetach() -> Void {
+    ModSettings.UnregisterListenerToClass(this);
+  }
+
+  public func CycleDisplayMode() -> Void {
+    if Equals(this.displayMode, TaggedHPDisplayMode.All) {
+      this.displayMode = TaggedHPDisplayMode.TargetOnly;
+    } else {
+      this.displayMode = TaggedHPDisplayMode.All;
+    }
+  }
+
+  public func GetBarColor() -> HDRColor {
+    return new HDRColor(this.colorR, this.colorG, this.colorB, 1.0);
+  }
+}
 
 public class TaggedHPKeyListener extends ScriptableSystem {
   private let m_player: wref<PlayerPuppet>;
@@ -110,36 +237,6 @@ public class TaggedHPKeyListener extends ScriptableSystem {
     }
   }
 }
-
-@wrapMethod(PlayerPuppet)
-protected cb func OnGameAttached() -> Bool {
-  let result: Bool = wrappedMethod();
-  let container: ref<ScriptableSystemsContainer> = GameInstance.GetScriptableSystemsContainer(this.GetGame());
-  let renderSys: ref<TaggedHPRenderSystem> = container.Get(n"TaggedEnemyHPBars.TaggedHPRenderSystem") as TaggedHPRenderSystem;
-  if IsDefined(renderSys) {
-    renderSys.OnPlayerReady(this);
-  }
-  let keyListener: ref<TaggedHPKeyListener> = container.Get(n"TaggedEnemyHPBars.TaggedHPKeyListener") as TaggedHPKeyListener;
-  if IsDefined(keyListener) {
-    keyListener.Setup(this);
-  }
-  return result;
-}
-
-@wrapMethod(PlayerPuppet)
-protected cb func OnDetach() -> Bool {
-  let container: ref<ScriptableSystemsContainer> = GameInstance.GetScriptableSystemsContainer(this.GetGame());
-  let renderSys: ref<TaggedHPRenderSystem> = container.Get(n"TaggedEnemyHPBars.TaggedHPRenderSystem") as TaggedHPRenderSystem;
-  if IsDefined(renderSys) {
-    renderSys.OnPlayerRemoved();
-  }
-  let keyListener: ref<TaggedHPKeyListener> = container.Get(n"TaggedEnemyHPBars.TaggedHPKeyListener") as TaggedHPKeyListener;
-  if IsDefined(keyListener) {
-    keyListener.Teardown();
-  }
-  return wrappedMethod();
-}
-
 public class HPBarWidgetEntry {
   public let entityID: EntityID;
   public let root: ref<inkCanvas>;
@@ -259,6 +356,31 @@ public class TaggedHPRenderSystem extends ScriptableSystem {
     return entry;
   }
 
+  private func WorldToScreen(worldPos: Vector4, camPos: Vector4, camRight: Vector4, camForward: Vector4, camUp: Vector4, fovDeg: Float) -> Vector2 {
+    let rel: Vector4 = worldPos - camPos;
+    let z: Float = Vector4.Dot(rel, camForward);
+    if z <= 0.1 {
+      return new Vector2(-1000.0, -1000.0);
+    }
+    let x: Float = Vector4.Dot(rel, camRight);
+    let y: Float = Vector4.Dot(rel, camUp);
+
+    let halfVFovRad: Float = Deg2Rad(fovDeg * 0.5);
+    let tanHalfVFov: Float = TanF(halfVFovRad);
+
+    let screenW: Float = 1920.0;
+    let screenH: Float = 1080.0;
+    let aspect: Float = screenW / screenH;
+    let tanHalfHFov: Float = tanHalfVFov * aspect;
+
+    let ndcX: Float = x / (z * tanHalfHFov);
+    let ndcY: Float = y / (z * tanHalfHFov);
+
+    let screenX: Float = (ndcX + 1.0) * 0.5 * screenW;
+    let screenY: Float = (1.0 - ndcY) * 0.5 * screenH;
+
+    return new Vector2(screenX, screenY);
+  }
   private func UpdateBars() -> Void {
     if GameInstance.GetSystemRequestsHandler().IsPreGame() {
       return;
@@ -307,13 +429,12 @@ public class TaggedHPRenderSystem extends ScriptableSystem {
     let camUp: Vector4 = Transform.GetUp(camTransform);
 
     let psmBB: ref<IBlackboard> = GameInstance.GetBlackboardSystem(game).GetLocalInstanced(this.m_player.GetEntityID(), GetAllBlackboardDefs().PlayerStateMachine);
-
     let zoomFactor: Float = 1.0;
     if IsDefined(psmBB) {
       zoomFactor = psmBB.GetFloat(GetAllBlackboardDefs().PlayerStateMachine.ZoomLevel);
     }
 
-    let effFovDeg: Float = TEHP_ComputeEffectiveFov(cameraSystem.GetActiveCameraFOV(), zoomFactor);
+    let effectiveFovDeg: Float = TEHP_ComputeEffectiveFov(cameraSystem.GetActiveCameraFOV(), zoomFactor);
 
     let playerPos: Vector4 = this.m_player.GetWorldPosition();
     let statPools: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(game);
@@ -378,30 +499,25 @@ public class TaggedHPRenderSystem extends ScriptableSystem {
       let npcPos: Vector4 = npc.GetWorldPosition();
       let distToPlayer: Float = Vector4.Distance(playerPos, npcPos);
 
-      let projParams: array<Float> = [
-        npcPos.X, npcPos.Y, npcPos.Z + 1.85,
-        camPos.X, camPos.Y, camPos.Z,
-        camRight.X, camRight.Y, camRight.Z,
-        camForward.X, camForward.Y, camForward.Z,
-        camUp.X, camUp.Y, camUp.Z,
-        effFovDeg, distToPlayer, zoomFactor,
-        settings.minScale, settings.maxScale, settings.barBaseWidth, settings.barBaseHeight, settings.screenOffsetY
-      ];
-      let proj: array<Float> = TEHP_ProjectAndScale(projParams);
+      let headPos: Vector4 = npcPos;
+      headPos.Z += 1.85;
 
-      if ArraySize(proj) == 5 && proj[0] > 0.5 {
+      let screenPos: Vector2 = this.WorldToScreen(headPos, camPos, camRight, camForward, camUp, effectiveFovDeg);
+      if screenPos.X > -200.0 && screenPos.X < 2120.0 && screenPos.Y > -200.0 && screenPos.Y < 1280.0 {
         let statsID: StatsObjectID = Cast<StatsObjectID>(npc.GetEntityID());
         let hpPercent: Float = ClampF(statPools.GetStatPoolValue(statsID, gamedataStatPoolType.Health, true) / 100.0, 0.0, 1.0);
 
-        let scaledW: Float = proj[3];
-        let scaledH: Float = proj[4];
+        let distScale: Float = TEHP_ComputeDistScale(distToPlayer, zoomFactor, settings.minScale, settings.maxScale);
+
+        let scaledW: Float = settings.barBaseWidth * distScale;
+        let scaledH: Float = settings.barBaseHeight * distScale;
         let innerW: Float = MaxF(scaledW - 2.0, 1.0);
         let innerH: Float = MaxF(scaledH - 2.0, 1.0);
 
         let entry: ref<HPBarWidgetEntry> = this.GetOrCreateBar(npc.GetEntityID());
         entry.root.SetVisible(true);
         entry.root.SetSize(new Vector2(scaledW, scaledH));
-        entry.root.SetMargin(new inkMargin(proj[1], proj[2], 0.0, 0.0));
+        entry.root.SetMargin(new inkMargin(screenPos.X - (scaledW * 0.5), screenPos.Y - scaledH - settings.screenOffsetY, 0.0, 0.0));
 
         this.m_container.ReorderChild(entry.root, ArraySize(this.m_pool) - 1);
 
@@ -420,6 +536,35 @@ public class TaggedHPRenderSystem extends ScriptableSystem {
       i -= 1;
     }
   }
+}
+
+@wrapMethod(PlayerPuppet)
+protected cb func OnGameAttached() -> Bool {
+  let result: Bool = wrappedMethod();
+  let container: ref<ScriptableSystemsContainer> = GameInstance.GetScriptableSystemsContainer(this.GetGame());
+  let renderSys: ref<TaggedHPRenderSystem> = container.Get(n"TaggedEnemyHPBars.TaggedHPRenderSystem") as TaggedHPRenderSystem;
+  if IsDefined(renderSys) {
+    renderSys.OnPlayerReady(this);
+  }
+  let keyListener: ref<TaggedHPKeyListener> = container.Get(n"TaggedEnemyHPBars.TaggedHPKeyListener") as TaggedHPKeyListener;
+  if IsDefined(keyListener) {
+    keyListener.Setup(this);
+  }
+  return result;
+}
+
+@wrapMethod(PlayerPuppet)
+protected cb func OnDetach() -> Bool {
+  let container: ref<ScriptableSystemsContainer> = GameInstance.GetScriptableSystemsContainer(this.GetGame());
+  let renderSys: ref<TaggedHPRenderSystem> = container.Get(n"TaggedEnemyHPBars.TaggedHPRenderSystem") as TaggedHPRenderSystem;
+  if IsDefined(renderSys) {
+    renderSys.OnPlayerRemoved();
+  }
+  let keyListener: ref<TaggedHPKeyListener> = container.Get(n"TaggedEnemyHPBars.TaggedHPKeyListener") as TaggedHPKeyListener;
+  if IsDefined(keyListener) {
+    keyListener.Teardown();
+  }
+  return wrappedMethod();
 }
 
 @wrapMethod(CrosshairGameController_NoWeapon)

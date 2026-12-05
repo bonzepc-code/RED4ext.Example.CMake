@@ -1,28 +1,35 @@
-name: Build Workflow
-on: [ push, pull_request ]
+name: Build C++ MOD
+
+on:
+  push:
+  workflow_dispatch:
 
 jobs:
   build:
-    name: Build (${{ matrix.config }})
     runs-on: windows-latest
-
-    strategy:
-      matrix:
-        config: [ Debug, Release ]
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Create Build Environment
-        run: cmake -E make_directory ${{github.workspace}}/build
-
       - name: Configure CMake
-        working-directory: ${{github.workspace}}/build
-        run: cmake ${{ github.workspace }} -A x64 -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
 
-      - name: Build
-        working-directory: ${{github.workspace}}/build
-        run: cmake --build . --config ${{ matrix.config }}
+      - name: Build DLL
+        run: cmake --build build --config Release
+
+      - name: Package MOD
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/red4ext/plugins/TaggedEnemyHPBars"
+          New-Item -ItemType Directory -Force -Path "dist/r6/scripts/TaggedEnemyHPBars"
+          $dll = Get-ChildItem -Path "build" -Filter "*.dll" -Recurse | Where-Object { $_.FullName -match "Release" } | Select-Object -First 1
+          Copy-Item $dll.FullName "dist/red4ext/plugins/TaggedEnemyHPBars/TaggedEnemyHPBars.dll"
+          Copy-Item "reds/TaggedEnemyHPBars.reds" "dist/r6/scripts/TaggedEnemyHPBars/TaggedEnemyHPBars.reds"
+          Copy-Item "reds/Localization.reds" "dist/r6/scripts/TaggedEnemyHPBars/Localization.reds"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaggedEnemyHPBars-MOD
+          path: dist/

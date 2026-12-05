@@ -1,5 +1,9 @@
 add_library(${CMAKE_PROJECT_NAME} SHARED "")
 
+set_property(TARGET ${CMAKE_PROJECT_NAME} PROPERTY
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+
 set(PROJECT_HEADER_FILES
   # Add the header files here.
 )

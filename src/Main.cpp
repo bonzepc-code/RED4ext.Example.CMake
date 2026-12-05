@@ -1,72 +1,158 @@
+#include <cmath>
+#include <algorithm>
 #include <RED4ext/RED4ext.hpp>
 
-RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle, RED4ext::v1::EMainReason aReason,
-                                        const RED4ext::v1::Sdk* aSdk)
+namespace
+{
+constexpr float kPi = 3.14159265358979323846f;
+
+inline float DegToRad(float deg)
+{
+    return deg * (kPi / 180.0f);
+}
+
+inline float RadToDeg(float rad)
+{
+    return rad * (180.0f / kPi);
+}
+
+void ComputeEffectiveFov(RED4ext::IScriptable* aContext, RED4ext::CStackFrame* aFrame, float* aOut, int64_t a4)
+{
+    float baseFovDeg = 80.0f;
+    float zoomFactor = 1.0f;
+
+    RED4ext::GetParameter(aFrame, &baseFovDeg);
+    RED4ext::GetParameter(aFrame, &zoomFactor);
+    aFrame->code++;
+
+    float fov = (baseFovDeg <= 1.0f) ? 80.0f : baseFovDeg;
+    float zf = (zoomFactor < 1.0f) ? 1.0f : zoomFactor;
+
+    float halfBaseRad = DegToRad(fov * 0.5f);
+    float effectiveTanHalfV = std::tan(halfBaseRad) / zf;
+    float result = RadToDeg(std::atan2(effectiveTanHalfV, 1.0f)) * 2.0f;
+
+    if (aOut)
+    {
+        *aOut = result;
+    }
+}
+
+void ProjectAndScale(RED4ext::IScriptable* aContext, RED4ext::CStackFrame* aFrame, RED4ext::DynArray<float>* aOut, int64_t a4)
+{
+    RED4ext::DynArray<float> p;
+    RED4ext::GetParameter(aFrame, &p);
+    aFrame->code++;
+
+    if (!aOut)
+    {
+        return;
+    }
+
+    aOut->Clear();
+
+    if (p.size < 23)
+    {
+        aOut->PushBack(0.0f);
+        return;
+    }
+
+    float relX = p[0] - p[3];
+    float relY = p[1] - p[4];
+    float relZ = p[2] - p[5];
+
+    float z = relX * p[9] + relY * p[10] + relZ * p[11];
+    if (z <= 0.1f)
+    {
+        aOut->PushBack(0.0f);
+        return;
+    }
+
+    float x = relX * p[6] + relY * p[7] + relZ * p[8];
+    float y = relX * p[12] + relY * p[13] + relZ * p[14];
+
+    float halfVFovRad = DegToRad(p[15] * 0.5f);
+    float tanHalfVFov = std::tan(halfVFovRad);
+
+    constexpr float screenW = 1920.0f;
+    constexpr float screenH = 1080.0f;
+    float tanHalfHFov = tanHalfVFov * (screenW / screenH);
+
+    float ndcX = x / (z * tanHalfHFov);
+    float ndcY = y / (z * tanHalfHFov);
+
+    float screenX = (ndcX + 1.0f) * 0.5f * screenW;
+    float screenY = (1.0f - ndcY) * 0.5f * screenH;
+
+    if (screenX <= -200.0f || screenX >= 2120.0f || screenY <= -200.0f || screenY >= 1280.0f)
+    {
+        aOut->PushBack(0.0f);
+        return;
+    }
+
+    float zf = (p[17] < 1.0f) ? 1.0f : p[17];
+    float effDist = std::max(p[16] / zf, 3.0f);
+    float minS = std::min(p[18], p[19]);
+    float maxS = std::max(p[18], p[19]);
+    float distScale = std::clamp(10.0f / effDist, minS, maxS);
+
+    float scaledW = p[20] * distScale;
+    float scaledH = p[21] * distScale;
+    float marginLeft = screenX - (scaledW * 0.5f);
+    float marginTop = screenY - scaledH - p[22];
+
+    aOut->PushBack(1.0f);
+    aOut->PushBack(marginLeft);
+    aOut->PushBack(marginTop);
+    aOut->PushBack(scaledW);
+    aOut->PushBack(scaledH);
+}
+
+void RegisterFunctions()
+{
+    auto rtti = RED4ext::CRTTISystem::Get();
+
+    auto fovFunc = RED4ext::CGlobalFunction::Create("TEHP_ComputeEffectiveFov", "TEHP_ComputeEffectiveFov", &ComputeEffectiveFov);
+    fovFunc->AddParam("Float", "baseFovDeg");
+    fovFunc->AddParam("Float", "zoomFactor");
+    fovFunc->SetReturnType("Float");
+    rtti->RegisterFunction(fovFunc);
+
+    auto projFunc = RED4ext::CGlobalFunction::Create("TEHP_ProjectAndScale", "TEHP_ProjectAndScale", &ProjectAndScale);
+    projFunc->AddParam("array:Float", "params");
+    projFunc->SetReturnType("array:Float");
+    rtti->RegisterFunction(projFunc);
+}
+} // namespace
+
+RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::PluginHandle aHandle, RED4ext::EMainReason aReason, const RED4ext::Sdk* aSdk)
 {
     switch (aReason)
     {
-    case RED4ext::v1::EMainReason::Load:
+    case RED4ext::EMainReason::Load:
     {
-        /*
-         * Here you can register your custom functions, initalize variable, create hooks and so on.
-         *
-         * Be sure to store the plugin handle and the interface because you cannot get it again later. The plugin handle
-         * is what identify your plugin through the extender.
-         *
-         * Returning "true" in this function loads the plugin, returning "false" will unload it and "Main" will be
-         * called with "Unload" reason.
-         */
-
+        RED4ext::RTTIRegistrator::Add(nullptr, &RegisterFunctions);
         break;
     }
-    case RED4ext::v1::EMainReason::Unload:
+    case RED4ext::EMainReason::Unload:
     {
-        /*
-         * Here you can free resources you allocated during initalization or during the time your plugin was executed.
-         */
         break;
     }
     }
-
-    /*
-     * For more information about this function see https://docs.red4ext.com/mod-developers/creating-a-plugin#main.
-     */
 
     return true;
 }
 
-RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
+RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::PluginInfo* aInfo)
 {
-    /*
-     * This function supply the necessary information about your plugin, like name, version, support runtime and SDK. DO
-     * NOT do anything here yet!
-     *
-     * You MUST have this function!
-     *
-     * Make sure to fill all of the fields here in order to load your plugin correctly.
-     *
-     * Runtime version is the game's version, it is best to let it set to "RED4EXT_RUNTIME_LATEST" if you want to target
-     * the latest game's version that the SDK defined, if the runtime version specified here and the game's version do
-     * not match, your plugin will not be loaded. If you want to use RED4ext only as a loader and you do not care about
-     * game's version use "RED4EXT_RUNTIME_INDEPENDENT".
-     *
-     * For more information about this function see https://docs.red4ext.com/mod-developers/creating-a-plugin#query.
-     */
-
-    aInfo->name = L"RED4ext.Example.CMake";
-    aInfo->author = L"WopsS";
-    aInfo->version = RED4EXT_V1_SEMVER(1, 0, 0);
-    aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_LATEST;
-    aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
+    aInfo->name = L"TaggedEnemyHPBars";
+    aInfo->author = L"TaggedEnemyHPBarsAuthor";
+    aInfo->version = RED4EXT_SEMVER(1, 0, 0);
+    aInfo->runtime = RED4EXT_RUNTIME_LATEST;
+    aInfo->sdk = RED4EXT_SDK_LATEST;
 }
 
 RED4EXT_C_EXPORT uint32_t RED4EXT_CALL Supports()
 {
-    /*
-     * This functions returns only what API version is support by your plugins.
-     * You MUST have this function!
-     *
-     * For more information about this function see https://docs.red4ext.com/mod-developers/creating-a-plugin#supports.
-     */
-    return RED4EXT_API_VERSION_1;
+    return RED4EXT_API_VERSION_LATEST;
 }

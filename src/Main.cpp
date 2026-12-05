@@ -114,13 +114,18 @@ void RegisterFunctions()
 {
     auto rtti = RED4ext::CRTTISystem::Get();
 
-    auto fovFunc = RED4ext::CGlobalFunction::Create("TaggedEnemyHPBars.TEHP_ComputeEffectiveFov", "TEHP_ComputeEffectiveFov", &ComputeEffectiveFov);
+    RED4ext::CBaseFunction::Flags flags{};
+    flags.isNative = true;
+
+    auto fovFunc = RED4ext::CGlobalFunction::Create("TaggedEnemyHPBars.TEHP_ComputeEffectiveFov", "TaggedEnemyHPBars.TEHP_ComputeEffectiveFov", &ComputeEffectiveFov);
+    fovFunc->flags = flags;
     fovFunc->AddParam("Float", "baseFovDeg");
     fovFunc->AddParam("Float", "zoomFactor");
     fovFunc->SetReturnType("Float");
     rtti->RegisterFunction(fovFunc);
 
-    auto projFunc = RED4ext::CGlobalFunction::Create("TaggedEnemyHPBars.TEHP_ProjectAndScale", "TEHP_ProjectAndScale", &ProjectAndScale);
+    auto projFunc = RED4ext::CGlobalFunction::Create("TaggedEnemyHPBars.TEHP_ProjectAndScale", "TaggedEnemyHPBars.TEHP_ProjectAndScale", &ProjectAndScale);
+    projFunc->flags = flags;
     projFunc->AddParam("array:Float", "params");
     projFunc->SetReturnType("array:Float");
     rtti->RegisterFunction(projFunc);

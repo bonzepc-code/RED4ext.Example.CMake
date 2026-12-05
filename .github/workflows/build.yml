@@ -25,8 +25,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "dist/r6/scripts/TaggedEnemyHPBars"
           $dll = Get-ChildItem -Path "build" -Filter "*.dll" -Recurse | Where-Object { $_.FullName -match "Release" } | Select-Object -First 1
           Copy-Item $dll.FullName "dist/red4ext/plugins/TaggedEnemyHPBars/TaggedEnemyHPBars.dll"
-          Copy-Item "reds/TaggedEnemyHPBars.reds" "dist/r6/scripts/TaggedEnemyHPBars/TaggedEnemyHPBars.reds"
-          Copy-Item "reds/Localization.reds" "dist/r6/scripts/TaggedEnemyHPBars/Localization.reds"
+          Get-ChildItem -Path "." -Filter "*.reds" -Recurse | Where-Object { $_.FullName -notmatch "\\build\\" -and $_.FullName -notmatch "\\dist\\" } | ForEach-Object { Copy-Item $_.FullName "dist/r6/scripts/TaggedEnemyHPBars/" }
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4

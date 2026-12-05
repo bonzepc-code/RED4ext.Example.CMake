@@ -130,3 +130,4 @@ public class TaggedHPSettings extends ScriptableSystem {
     return new HDRColor(this.colorR, this.colorG, this.colorB, 1.0);
   }
 }
+
